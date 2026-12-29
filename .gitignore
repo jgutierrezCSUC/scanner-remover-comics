@@ -1,8 +1,0 @@
-# Ignore specific files
-main_program.spec
-logo.ico
-
-# Ignore entire folders
-dist/
-build/
-__pycache__/
