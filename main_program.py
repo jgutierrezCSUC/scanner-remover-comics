@@ -5,8 +5,9 @@ import shutil
 import zipfile
 import logging
 import logging.handlers
+import customtkinter as ctk
 import tkinter as tk
-from tkinter import filedialog, messagebox, scrolledtext, ttk
+from tkinter import filedialog, messagebox
 
 # --- NEW: Imports for multithreading ---
 import threading
@@ -236,12 +237,12 @@ def process_queue():
         elif message == "__TASK_COMPLETE__":
             progress_var.set(0)
             for btn in action_buttons:
-                btn.config(state=tk.NORMAL)
+                btn.configure(state="normal")
         else:
-            output_text.configure(state='normal')
-            output_text.insert(tk.END, message + '\n')
-            output_text.configure(state='disabled')
-            output_text.see(tk.END)
+            output_text.configure(state="normal")
+            output_text.insert("end", message + "\n")
+            output_text.configure(state="disabled")
+            output_text.see("end")
 
     except queue.Empty:
         pass
@@ -251,7 +252,8 @@ def process_queue():
 
 def start_threaded_task(task_function, *args):
     for btn in action_buttons:
-        btn.config(state=tk.DISABLED)
+        if btn:
+            btn.configure(state="disabled")
 
     def task_wrapper():
         try:
@@ -389,7 +391,7 @@ def conversion_logic(files_to_convert):
 
 def start_conversion_task():
     """This function runs on the main thread. It gathers GUI inputs and starts the worker thread."""
-    files_to_convert = listbox_converter_tab.get(0, tk.END)
+    files_to_convert = list(_cbr_list_items)
     if not files_to_convert:
         messagebox.showwarning("Warning", "No CBR files are listed to convert.")
         return
@@ -432,7 +434,7 @@ def metadata_processing_logic(files_to_process, mode):
 
 def start_metadata_task():
     """This function runs on the main thread. It gathers GUI inputs and starts the worker thread."""
-    files_to_process = listbox_metadata_tab.get(0, tk.END)
+    files_to_process = list(_cbz_list_items)
     if not files_to_process:
         messagebox.showwarning("Warning", "No CBZ files are listed to process.")
         return
@@ -464,9 +466,10 @@ def rename_logic_worker(
         include_year=include_year,
     )
 
-    # Populate the rename preview listbox (thread-safe via root.after)
+    # Populate the rename preview scroll frame (thread-safe via root.after)
     def _fill_listbox():
-        listbox_rename_tab.delete(0, tk.END)
+        for widget in rename_scroll_frame.winfo_children():
+            widget.destroy()
         for entry in entries:
             old_name = entry['old_name']
             new_name = entry['new_name'] or ''
@@ -477,8 +480,7 @@ def rename_logic_worker(
                 line = "SAME  %s -> %s" % (old_name, new_name)
             else:
                 line = "RENAME %s -> %s" % (old_name, new_name)
-            listbox_rename_tab.insert(tk.END, line)
-        listbox_rename_tab.see(tk.END)
+            ctk.CTkLabel(rename_scroll_frame, text=line, anchor="w").pack(fill="x", padx=4, pady=1)
 
     root.after(0, _fill_listbox)
 
@@ -533,39 +535,45 @@ def start_rename_task() -> None:
 # GUI HELPER FUNCTIONS
 # ===================================================================
 
+# Internal lists backing the CTk scrollable file lists
+_cbr_list_items = []
+_cbz_list_items = []
+_rename_list_items = []
+
+
 def select_directory_main_tab():
     directory = filedialog.askdirectory()
     if directory:
-        entry_directory.delete(0, tk.END)
+        entry_directory.delete(0, "end")
         entry_directory.insert(0, directory)
 
 
 def select_image_folder():
     directory = filedialog.askdirectory()
     if directory:
-        entry_image.delete(0, tk.END)
+        entry_image.delete(0, "end")
         entry_image.insert(0, directory)
 
 
 def select_output_folder():
     directory = filedialog.askdirectory()
     if directory:
-        entry_output.delete(0, tk.END)
+        entry_output.delete(0, "end")
         entry_output.insert(0, directory)
 
 
 def validate_checkboxes(*args):
     if all_var.get():
-        first_check.config(state=tk.DISABLED)
+        first_check.configure(state="disabled")
         first_var.set(0)
-        last_check.config(state=tk.DISABLED)
+        last_check.configure(state="disabled")
         last_var.set(0)
-        last_2_check.config(state=tk.DISABLED)
+        last_2_check.configure(state="disabled")
         last_2_var.set(0)
     else:
-        first_check.config(state=tk.NORMAL)
-        last_check.config(state=tk.NORMAL)
-        last_2_check.config(state=tk.NORMAL)
+        first_check.configure(state="normal")
+        last_check.configure(state="normal")
+        last_2_check.configure(state="normal")
 
 
 def on_first_last_checked(*args):
@@ -587,13 +595,17 @@ def on_last_2_checked(*args):
 def select_directory_converter_tab():
     directory = filedialog.askdirectory()
     if directory:
-        entry_directory_converter.delete(0, tk.END)
+        entry_directory_converter.delete(0, "end")
         entry_directory_converter.insert(0, directory)
         populate_cbr_list(directory)
 
 
 def populate_cbr_list(directory):
-    listbox_converter_tab.delete(0, tk.END)
+    global _cbr_list_items
+    _cbr_list_items.clear()
+    for widget in cbr_scroll_frame.winfo_children():
+        widget.destroy()
+
     logging.info(f"[Converter] Scanning '{directory}' for .cbr files...")
     cbr_files_found = []
     for dirpath, _, filenames in os.walk(directory):
@@ -603,7 +615,8 @@ def populate_cbr_list(directory):
 
     if cbr_files_found:
         for file_path in sorted(cbr_files_found):
-            listbox_converter_tab.insert(tk.END, file_path)
+            _cbr_list_items.append(file_path)
+            ctk.CTkLabel(cbr_scroll_frame, text=file_path, anchor="w").pack(fill="x", padx=4, pady=1)
         logging.info(f"[Converter] Found {len(cbr_files_found)} .cbr file(s). Ready to convert.")
     else:
         logging.info("[Converter] No .cbr files found in the selected directory.")
@@ -612,14 +625,17 @@ def populate_cbr_list(directory):
 def select_directory_metadata_tab():
     directory = filedialog.askdirectory()
     if directory:
-        entry_directory_metadata.delete(0, tk.END)
+        entry_directory_metadata.delete(0, "end")
         entry_directory_metadata.insert(0, directory)
-        listbox_metadata_tab.delete(0, tk.END)
+        _cbz_list_items.clear()
+        for widget in cbz_scroll_frame.winfo_children():
+            widget.destroy()
         logging.info(f"[Metadata] Scanning '{directory}' for .cbz files...")
         cbz_files = [os.path.join(directory, f) for f in os.listdir(directory) if f.lower().endswith('.cbz')]
         if cbz_files:
             for f in sorted(cbz_files):
-                listbox_metadata_tab.insert(tk.END, f)
+                _cbz_list_items.append(f)
+                ctk.CTkLabel(cbz_scroll_frame, text=f, anchor="w").pack(fill="x", padx=4, pady=1)
             logging.info(f"[Metadata] Found {len(cbz_files)} file(s).")
         else:
             logging.info("[Metadata] No .cbz files found.")
@@ -628,7 +644,7 @@ def select_directory_metadata_tab():
 def select_directory_rename_tab():
     directory = filedialog.askdirectory()
     if directory:
-        entry_directory_rename.delete(0, tk.END)
+        entry_directory_rename.delete(0, "end")
         entry_directory_rename.insert(0, directory)
 
 
@@ -636,9 +652,33 @@ def select_directory_rename_tab():
 # GUI SETUP
 # ===================================================================
 
-root = tk.Tk()
+FONT_BODY = ("Segoe UI", 11)
+FONT_HEADER = ("Segoe UI", 12, "bold")
+FONT_BUTTON = ("Segoe UI", 12, "bold")
+FONT_LOG = ("Consolas", 10)
+
+PAD_X = 20
+PAD_Y = 12
+
+ctk.set_appearance_mode("system")
+ctk.set_default_color_theme("blue")
+
+root = ctk.CTk()
 root.title("Comic Processing Tool v4.0 (Threaded)")
-root.geometry("850x700")
+root.geometry("950x800")
+
+# --- Appearance mode toggle (top-right) ---
+_mode_frame = ctk.CTkFrame(root, fg_color="transparent")
+_mode_frame.pack(anchor="ne", padx=12, pady=(8, 0))
+
+ctk.CTkLabel(_mode_frame, text="Theme:", font=FONT_BODY).pack(side=tk.LEFT, padx=(0, 6))
+
+def _set_theme(mode: str):
+    ctk.set_appearance_mode(mode)
+
+ctk.CTkButton(_mode_frame, text="Light", width=70, command=lambda: _set_theme("light")).pack(side=tk.LEFT, padx=2)
+ctk.CTkButton(_mode_frame, text="Dark", width=70, command=lambda: _set_theme("dark")).pack(side=tk.LEFT, padx=2)
+ctk.CTkButton(_mode_frame, text="System", width=70, command=lambda: _set_theme("system")).pack(side=tk.LEFT, padx=2)
 
 # --- Setup Main Logger to use the Queue ---
 log_queue = queue.Queue()
@@ -655,172 +695,195 @@ file_handler = logging.handlers.RotatingFileHandler(
 file_handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
 logger.addHandler(file_handler)
 
-# --- Create Tab Control and Tabs ---
-tab_control = ttk.Notebook(root)
-page_remover_tab = ttk.Frame(tab_control, padding=10)
-converter_tab = ttk.Frame(tab_control, padding=10)
-metadata_tab = ttk.Frame(tab_control, padding=10)
-rename_tab = ttk.Frame(tab_control, padding=10)
-tab_control.add(page_remover_tab, text='Page Remover')
-tab_control.add(converter_tab, text='CBR to CBZ Converter')
-tab_control.add(metadata_tab, text='Metadata Editor')
-tab_control.add(rename_tab, text='Bulk Rename')
-tab_control.pack(expand=1, fill="both")
+# --- Create Tab Control ---
+tabview = ctk.CTkTabview(root)
+tabview.pack(expand=1, fill="both", padx=16, pady=(16, 8))
+
+page_remover_tab = tabview.add("Page Remover")
+converter_tab = tabview.add("CBR to CBZ Converter")
+metadata_tab = tabview.add("Metadata Editor")
+rename_tab = tabview.add("Bulk Rename")
 
 # --- Global Log Output Frame ---
-log_frame = tk.LabelFrame(root, text="Log Output", font=("Helvetica", 10, "bold"), padx=10, pady=10)
-log_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
-output_text = scrolledtext.ScrolledText(log_frame, wrap=tk.WORD, height=15, state='disabled', bg='black', fg='lightgrey')
-output_text.pack(fill=tk.BOTH, expand=True)
+log_frame = ctk.CTkFrame(root)
+log_frame.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 16))
+
+log_label = ctk.CTkLabel(log_frame, text="Log Output", font=FONT_HEADER)
+log_label.pack(anchor="w", padx=10, pady=(10, 4))
+
+output_text = ctk.CTkTextbox(log_frame, font=FONT_LOG, state="disabled")
+output_text.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
 
 # ===================================================================
 # BUILD EACH TAB'S WIDGETS
 # ===================================================================
 
 # --- TAB 1: PAGE REMOVER ---
-main_left_frame = tk.Frame(page_remover_tab)
-main_left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 5))
-main_right_frame = tk.LabelFrame(page_remover_tab, text="Modified Files", font=("Helvetica", 10, "bold"), padx=10, pady=10)
-main_right_frame.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=(5, 0))
+page_remover_tab.grid_columnconfigure(0, weight=1)
+page_remover_tab.grid_columnconfigure(1, weight=1)
 
-tk.Label(main_left_frame, text="1. Select Comic Directory:", font=("Helvetica", 10, "bold")).pack(anchor='w')
-entry_directory = tk.Entry(main_left_frame, width=70)
-entry_directory.pack(fill='x', expand=True)
-tk.Button(main_left_frame, text="Browse...", command=select_directory_main_tab).pack(anchor='w', pady=(0, 10))
+main_left_frame = ctk.CTkFrame(page_remover_tab, fg_color="transparent")
+main_left_frame.grid(row=0, column=0, sticky="nsew", padx=(0, PAD_X // 2), pady=PAD_Y)
+main_right_frame = ctk.CTkFrame(page_remover_tab, border_width=1)
+main_right_frame.grid(row=0, column=1, sticky="nsew", padx=(PAD_X // 2, 0), pady=PAD_Y)
+main_right_frame.grid_columnconfigure(0, weight=1)
+main_right_frame.grid_rowconfigure(1, weight=1)
 
-tk.Label(main_left_frame, text="2. Select Target Image Folder:", font=("Helvetica", 10, "bold")).pack(anchor='w')
-entry_image = tk.Entry(main_left_frame, width=70)
-entry_image.pack(fill='x', expand=True)
-tk.Button(main_left_frame, text="Browse...", command=select_image_folder).pack(anchor='w', pady=(0, 10))
+ctk.CTkLabel(main_right_frame, text="Modified Files", font=FONT_HEADER).grid(row=0, column=0, sticky="w", padx=10, pady=(10, 4))
+modified_files_frame = ctk.CTkScrollableFrame(main_right_frame, border_width=1, height=300)
+modified_files_frame.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
 
-tk.Label(main_left_frame, text="3. Select Output Folder (optional):", font=("Helvetica", 10, "bold")).pack(anchor='w')
-entry_output = tk.Entry(main_left_frame, width=70)
-entry_output.pack(fill='x', expand=True)
-tk.Button(main_left_frame, text="Browse...", command=select_output_folder).pack(anchor='w', pady=(0, 10))
+ctk.CTkLabel(main_left_frame, text="1. Select Comic Directory:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
+entry_directory = ctk.CTkEntry(main_left_frame, width=600, font=FONT_BODY)
+entry_directory.pack(fill='x', expand=True, pady=(0, PAD_Y))
+ctk.CTkButton(main_left_frame, text="Browse...", command=select_directory_main_tab, width=120).pack(anchor='w', pady=(0, PAD_Y))
 
-options_frame = tk.LabelFrame(main_left_frame, text="3. Processing Options", font=("Helvetica", 10, "bold"), padx=10, pady=10)
-options_frame.pack(fill="x", pady=10)
+ctk.CTkLabel(main_left_frame, text="2. Select Target Image Folder:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
+entry_image = ctk.CTkEntry(main_left_frame, width=600, font=FONT_BODY)
+entry_image.pack(fill='x', expand=True, pady=(0, PAD_Y))
+ctk.CTkButton(main_left_frame, text="Browse...", command=select_image_folder, width=120).pack(anchor='w', pady=(0, PAD_Y))
 
-first_var, last_var, all_var, last_2_var = tk.IntVar(), tk.IntVar(), tk.IntVar(), tk.IntVar()
-convert_cbr_var = tk.IntVar(value=1)
-ssim_var = tk.DoubleVar(value=0.7)
-cancel_var = tk.BooleanVar(value=False)
+ctk.CTkLabel(main_left_frame, text="3. Select Output Folder (optional):", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
+entry_output = ctk.CTkEntry(main_left_frame, width=600, font=FONT_BODY)
+entry_output.pack(fill='x', expand=True, pady=(0, PAD_Y))
+ctk.CTkButton(main_left_frame, text="Browse...", command=select_output_folder, width=120).pack(anchor='w', pady=(0, PAD_Y))
 
-scan_options_frame = tk.Frame(options_frame)
+options_frame = ctk.CTkFrame(main_left_frame, fg_color="transparent")
+options_frame.pack(fill="x", pady=PAD_Y)
+
+ctk.CTkLabel(options_frame, text="Processing Options", font=FONT_HEADER).pack(anchor='w', pady=(0, 8))
+
+first_var, last_var, all_var, last_2_var = ctk.IntVar(), ctk.IntVar(), ctk.IntVar(), ctk.IntVar()
+convert_cbr_var = ctk.IntVar(value=1)
+ssim_var = ctk.DoubleVar(value=0.7)
+cancel_var = ctk.BooleanVar(value=False)
+
+scan_options_frame = ctk.CTkFrame(options_frame, fg_color="transparent")
 scan_options_frame.pack(fill='x')
-first_check = tk.Checkbutton(scan_options_frame, text="First Page", variable=first_var)
-first_check.pack(side=tk.LEFT, padx=5)
-last_check = tk.Checkbutton(scan_options_frame, text="Last Page", variable=last_var)
-last_check.pack(side=tk.LEFT, padx=5)
-last_2_check = tk.Checkbutton(scan_options_frame, text="Last 2 Pages", variable=last_2_var)
-last_2_check.pack(side=tk.LEFT, padx=5)
-all_check = tk.Checkbutton(scan_options_frame, text="All Pages", variable=all_var)
-all_check.pack(side=tk.LEFT, padx=5)
+first_check = ctk.CTkCheckBox(scan_options_frame, text="First Page", variable=first_var, font=FONT_BODY)
+first_check.pack(side=tk.LEFT, padx=10)
+last_check = ctk.CTkCheckBox(scan_options_frame, text="Last Page", variable=last_var, font=FONT_BODY)
+last_check.pack(side=tk.LEFT, padx=10)
+last_2_check = ctk.CTkCheckBox(scan_options_frame, text="Last 2 Pages", variable=last_2_var, font=FONT_BODY)
+last_2_check.pack(side=tk.LEFT, padx=10)
+all_check = ctk.CTkCheckBox(scan_options_frame, text="All Pages", variable=all_var, font=FONT_BODY)
+all_check.pack(side=tk.LEFT, padx=10)
 
-cbr_check_frame = tk.Frame(options_frame)
-cbr_check_frame.pack(fill='x', pady=(10, 0))
-tk.Checkbutton(cbr_check_frame, text="Automatically convert CBR files to CBZ before processing", variable=convert_cbr_var).pack(side=tk.LEFT)
+cbr_check_frame = ctk.CTkFrame(options_frame, fg_color="transparent")
+cbr_check_frame.pack(fill='x', pady=(PAD_Y // 2, 0))
+ctk.CTkCheckBox(
+    cbr_check_frame,
+    text="Automatically convert CBR files to CBZ before processing",
+    variable=convert_cbr_var,
+    font=FONT_BODY,
+).pack(side=tk.LEFT)
 
-ssim_frame = tk.Frame(options_frame)
-ssim_frame.pack(fill='x', pady=(10, 0))
-tk.Label(ssim_frame, text="SSIM match threshold:").pack(side=tk.LEFT, padx=(0, 5))
-tk.Spinbox(ssim_frame, from_=0.1, to=0.99, increment=0.05, textvariable=ssim_var, width=6).pack(side=tk.LEFT)
-tk.Label(ssim_frame, text="(higher = stricter match)").pack(side=tk.LEFT, padx=(5, 0))
+ssim_frame = ctk.CTkFrame(options_frame, fg_color="transparent")
+ssim_frame.pack(fill='x', pady=(PAD_Y // 2, 0))
+ctk.CTkLabel(ssim_frame, text="SSIM match threshold:", font=FONT_BODY).pack(side=tk.LEFT, padx=(0, 8))
+ssim_entry = ctk.CTkEntry(ssim_frame, width=60, font=FONT_BODY, textvariable=ssim_var)
+ssim_entry.pack(side=tk.LEFT)
+ctk.CTkLabel(ssim_frame, text="(higher = stricter match)", font=FONT_BODY, text_color="#666666").pack(side=tk.LEFT, padx=(8, 0))
 
 first_var.trace_add("write", on_first_last_checked)
 last_var.trace_add("write", on_first_last_checked)
 last_2_var.trace_add("write", on_last_2_checked)
 all_var.trace_add("write", validate_checkboxes)
 
-button_process = tk.Button(main_left_frame, text="START PAGE REMOVAL", font=("Helvetica", 12, "bold"), bg="#4CAF50", fg="white", command=start_page_removal_task)
-button_process.pack(pady=20, fill='x', ipady=5)
+ctk.CTkButton(main_left_frame, text="START PAGE REMOVAL", command=start_page_removal_task, font=FONT_BUTTON, height=40).pack(pady=(PAD_Y, 0), fill='x')
+ctk.CTkButton(main_left_frame, text="CANCEL", command=lambda: cancel_var.set(True), font=FONT_BUTTON, height=36, fg_color="#C62828", hover_color="#b71c1c").pack(pady=(PAD_Y, 0), fill='x')
 
-button_cancel = tk.Button(main_left_frame, text="CANCEL", font=("Helvetica", 10, "bold"), bg="#f44336", fg="white", command=lambda: cancel_var.set(True))
-button_cancel.pack(pady=(0, 10), fill='x', ipady=3)
-
-progress_var = tk.DoubleVar()
-progress_bar = ttk.Progressbar(main_left_frame, variable=progress_var, maximum=100, length=300)
-progress_bar.pack(pady=(0, 20), fill='x')
-
-listbox_scrollbar = tk.Scrollbar(main_right_frame, orient="vertical")
-listbox_main_tab = tk.Listbox(main_right_frame, yscrollcommand=listbox_scrollbar.set)
-listbox_scrollbar.config(command=listbox_main_tab.yview)
-listbox_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-listbox_main_tab.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+progress_var = ctk.DoubleVar()
+progress_bar = ctk.CTkProgressBar(main_left_frame, variable=progress_var, width=600)
+progress_bar.pack(pady=(PAD_Y, 0), fill='x')
+progress_bar.set(0)
 
 # --- TAB 2: CBR to CBZ CONVERTER ---
-tk.Label(converter_tab, text="Select Directory Containing .CBR Files:", font=("Helvetica", 10, "bold")).pack(anchor='w')
-entry_directory_converter = tk.Entry(converter_tab, width=70)
-entry_directory_converter.pack(fill='x', expand=True, pady=(0, 5))
-tk.Button(converter_tab, text="Browse and Scan for CBR files...", command=select_directory_converter_tab).pack(anchor='w', pady=(0, 10))
+converter_tab.grid_columnconfigure(0, weight=1)
 
-list_frame_converter = tk.LabelFrame(converter_tab, text="Found CBR Files (Ready to Convert)", font=("Helvetica", 10, "bold"), padx=10, pady=10)
-list_frame_converter.pack(fill=tk.BOTH, expand=True)
-listbox_scrollbar_converter = tk.Scrollbar(list_frame_converter, orient="vertical")
-listbox_converter_tab = tk.Listbox(list_frame_converter, yscrollcommand=listbox_scrollbar_converter.set)
-listbox_scrollbar_converter.config(command=listbox_converter_tab.yview)
-listbox_scrollbar_converter.pack(side=tk.RIGHT, fill=tk.Y)
-listbox_converter_tab.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+ctk.CTkLabel(converter_tab, text="Select Directory Containing .CBR Files:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
+entry_directory_converter = ctk.CTkEntry(converter_tab, width=600, font=FONT_BODY)
+entry_directory_converter.pack(fill='x', expand=True, pady=(0, PAD_Y))
+ctk.CTkButton(converter_tab, text="Browse and Scan for CBR files...", command=select_directory_converter_tab, width=200).pack(anchor='w', pady=(0, PAD_Y))
 
-button_convert = tk.Button(converter_tab, text="START CONVERSION", font=("Helvetica", 12, "bold"), bg="#008CBA", fg="white", command=start_conversion_task)
-button_convert.pack(pady=20, fill='x', ipady=5)
+ctk.CTkLabel(converter_tab, text="Found CBR Files (Ready to Convert)", font=FONT_HEADER).pack(anchor='w', pady=(PAD_Y, 4))
+cbr_scroll_frame = ctk.CTkScrollableFrame(converter_tab, border_width=1, height=220)
+cbr_scroll_frame.pack(fill=tk.BOTH, expand=True, pady=(0, PAD_Y))
+
+ctk.CTkButton(converter_tab, text="START CONVERSION", command=start_conversion_task, font=FONT_BUTTON, height=40, fg_color="#1565C0", hover_color="#0d47a1").pack(pady=(0, PAD_Y), fill='x')
 
 # --- TAB 3: METADATA EDITOR ---
-tk.Label(metadata_tab, text="1. Select Directory Containing .CBZ Files:", font=("Helvetica", 10, "bold")).pack(anchor='w')
-entry_directory_metadata = tk.Entry(metadata_tab, width=70)
-entry_directory_metadata.pack(fill='x', expand=True, pady=(0, 5))
-tk.Button(metadata_tab, text="Browse and Scan for CBZ files...", command=select_directory_metadata_tab).pack(anchor='w', pady=(0, 10))
+metadata_tab.grid_columnconfigure(0, weight=1)
 
-meta_options_frame = tk.LabelFrame(metadata_tab, text="2. Select Processing Action", font=("Helvetica", 10, "bold"), padx=10, pady=10)
-meta_options_frame.pack(fill="x", pady=10)
+ctk.CTkLabel(metadata_tab, text="1. Select Directory Containing .CBZ Files:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
+entry_directory_metadata = ctk.CTkEntry(metadata_tab, width=600, font=FONT_BODY)
+entry_directory_metadata.pack(fill='x', expand=True, pady=(0, PAD_Y))
+ctk.CTkButton(metadata_tab, text="Browse and Scan for CBZ files...", command=select_directory_metadata_tab, width=200).pack(anchor='w', pady=(0, PAD_Y))
 
-metadata_mode_var = tk.StringVar(value="update")
-tk.Radiobutton(meta_options_frame, text="Add / Update Series, Volume, & Number from Filename", variable=metadata_mode_var, value="update").pack(anchor='w')
-tk.Radiobutton(meta_options_frame, text="Remove ComicInfo.xml from all files", variable=metadata_mode_var, value="remove").pack(anchor='w')
+meta_options_frame = ctk.CTkFrame(metadata_tab, fg_color="transparent")
+meta_options_frame.pack(fill="x", pady=PAD_Y)
+ctk.CTkLabel(meta_options_frame, text="2. Select Processing Action", font=FONT_HEADER).pack(anchor='w', pady=(0, 8))
 
-list_frame_metadata = tk.LabelFrame(metadata_tab, text="3. Found CBZ Files (Ready to Process)", font=("Helvetica", 10, "bold"), padx=10, pady=10)
-list_frame_metadata.pack(fill=tk.BOTH, expand=True)
-listbox_scrollbar_metadata = tk.Scrollbar(list_frame_metadata, orient="vertical")
-listbox_metadata_tab = tk.Listbox(list_frame_metadata, yscrollcommand=listbox_scrollbar_metadata.set)
-listbox_scrollbar_metadata.config(command=listbox_metadata_tab.yview)
-listbox_scrollbar_metadata.pack(side=tk.RIGHT, fill=tk.Y)
-listbox_metadata_tab.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+metadata_mode_var = ctk.StringVar(value="update")
+ctk.CTkRadioButton(meta_options_frame, text="Add / Update Series, Volume, & Number from Filename", variable=metadata_mode_var, value="update", font=FONT_BODY).pack(anchor='w', pady=4)
+ctk.CTkRadioButton(meta_options_frame, text="Remove ComicInfo.xml from all files", variable=metadata_mode_var, value="remove", font=FONT_BODY).pack(anchor='w', pady=4)
 
-button_metadata = tk.Button(metadata_tab, text="START METADATA PROCESSING", font=("Helvetica", 12, "bold"), bg="#f44336", fg="white", command=start_metadata_task)
-button_metadata.pack(pady=20, fill='x', ipady=5)
+ctk.CTkLabel(metadata_tab, text="3. Found CBZ Files (Ready to Process)", font=FONT_HEADER).pack(anchor='w', pady=(PAD_Y, 4))
+cbz_scroll_frame = ctk.CTkScrollableFrame(metadata_tab, border_width=1, height=220)
+cbz_scroll_frame.pack(fill=tk.BOTH, expand=True, pady=(0, PAD_Y))
+
+ctk.CTkButton(metadata_tab, text="START METADATA PROCESSING", command=start_metadata_task, font=FONT_BUTTON, height=40, fg_color="#C62828", hover_color="#b71c1c").pack(pady=(0, PAD_Y), fill='x')
 
 # --- TAB 4: BULK RENAME ---
-tk.Label(rename_tab, text="1. Select Directory Containing .CBZ Files:", font=("Helvetica", 10, "bold")).pack(anchor='w')
-entry_directory_rename = tk.Entry(rename_tab, width=70)
-entry_directory_rename.pack(fill='x', expand=True, pady=(0, 5))
-tk.Button(rename_tab, text="Browse...", command=select_directory_rename_tab).pack(anchor='w', pady=(0, 10))
+rename_tab.grid_columnconfigure(0, weight=1)
 
-rename_options_frame = tk.LabelFrame(rename_tab, text="2. Output Format Options", font=("Helvetica", 10, "bold"), padx=10, pady=10)
-rename_options_frame.pack(fill="x", pady=10)
+ctk.CTkLabel(rename_tab, text="1. Select Directory Containing .CBZ Files:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
+entry_directory_rename = ctk.CTkEntry(rename_tab, width=600, font=FONT_BODY)
+entry_directory_rename.pack(fill='x', expand=True, pady=(0, PAD_Y))
+ctk.CTkButton(rename_tab, text="Browse...", command=select_directory_rename_tab, width=120).pack(anchor='w', pady=(0, PAD_Y))
 
-rename_include_vol_var = tk.BooleanVar(value=True)
-rename_include_hash_var = tk.BooleanVar(value=True)
-rename_zero_pad_var = tk.BooleanVar(value=True)
-rename_include_year_var = tk.BooleanVar(value=True)
+rename_options_frame = ctk.CTkFrame(rename_tab, fg_color="transparent")
+rename_options_frame.pack(fill="x", pady=PAD_Y)
+ctk.CTkLabel(rename_options_frame, text="2. Output Format Options", font=FONT_HEADER).pack(anchor='w', pady=(0, 8))
 
-tk.Checkbutton(rename_options_frame, text="Include volume (v<#>)", variable=rename_include_vol_var).pack(anchor='w')
-tk.Checkbutton(rename_options_frame, text="Include # before issue (#1006)", variable=rename_include_hash_var).pack(anchor='w')
-tk.Checkbutton(rename_options_frame, text="Zero-pad issue to 3 digits (003)", variable=rename_zero_pad_var).pack(anchor='w')
-tk.Checkbutton(rename_options_frame, text="Include year ((YYYY))", variable=rename_include_year_var).pack(anchor='w')
+rename_include_vol_var = ctk.BooleanVar(value=True)
+rename_include_hash_var = ctk.BooleanVar(value=True)
+rename_zero_pad_var = ctk.BooleanVar(value=True)
+rename_include_year_var = ctk.BooleanVar(value=True)
 
-rename_list_frame = tk.LabelFrame(rename_tab, text="3. Rename Preview (Old -> New)", font=("Helvetica", 10, "bold"), padx=10, pady=10)
-rename_list_frame.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
+ctk.CTkCheckBox(rename_options_frame, text="Include volume (v<#>)", variable=rename_include_vol_var, font=FONT_BODY).pack(anchor='w', pady=4)
+ctk.CTkCheckBox(rename_options_frame, text="Include # before issue (#1006)", variable=rename_include_hash_var, font=FONT_BODY).pack(anchor='w', pady=4)
+ctk.CTkCheckBox(rename_options_frame, text="Zero-pad issue to 3 digits (003)", variable=rename_zero_pad_var, font=FONT_BODY).pack(anchor='w', pady=4)
+ctk.CTkCheckBox(rename_options_frame, text="Include year ((YYYY))", variable=rename_include_year_var, font=FONT_BODY).pack(anchor='w', pady=4)
 
-listbox_scrollbar_rename = tk.Scrollbar(rename_list_frame, orient="vertical")
-listbox_rename_tab = tk.Listbox(rename_list_frame, yscrollcommand=listbox_scrollbar_rename.set, height=12, font=("Consolas", 10))
-listbox_scrollbar_rename.config(command=listbox_rename_tab.yview)
-listbox_scrollbar_rename.pack(side=tk.RIGHT, fill=tk.Y)
-listbox_rename_tab.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+ctk.CTkLabel(rename_tab, text="3. Rename Preview (Old -> New)", font=FONT_HEADER).pack(anchor='w', pady=(PAD_Y, 4))
+rename_scroll_frame = ctk.CTkScrollableFrame(rename_tab, border_width=1, height=320)
+rename_scroll_frame.pack(fill=tk.BOTH, expand=True, pady=(0, PAD_Y))
 
-button_rename = tk.Button(rename_tab, text="START BULK RENAME", font=("Helvetica", 12, "bold"), bg="#9C27B0", fg="white", command=start_rename_task)
-button_rename.pack(pady=20, fill='x', ipady=5)
+ctk.CTkButton(rename_tab, text="START BULK RENAME", command=start_rename_task, font=FONT_BUTTON, height=40, fg_color="#7B1FA2", hover_color="#6a1b9a").pack(pady=(0, PAD_Y), fill='x')
 
 # --- List of all action buttons to be managed by the threading logic ---
+button_process = None
+button_convert = None
+button_metadata = None
+button_rename = None
+
+for _w in main_left_frame.winfo_children():
+    if isinstance(_w, ctk.CTkButton) and _w.cget("text") == "START PAGE REMOVAL":
+        button_process = _w
+
+for _w in converter_tab.winfo_children():
+    if isinstance(_w, ctk.CTkButton) and _w.cget("text") == "START CONVERSION":
+        button_convert = _w
+
+for _w in metadata_tab.winfo_children():
+    if isinstance(_w, ctk.CTkButton) and _w.cget("text") == "START METADATA PROCESSING":
+        button_metadata = _w
+
+for _w in rename_tab.winfo_children():
+    if isinstance(_w, ctk.CTkButton) and _w.cget("text") == "START BULK RENAME":
+        button_rename = _w
+
 action_buttons = [button_process, button_convert, button_metadata, button_rename]
 
 if __name__ == '__main__':
