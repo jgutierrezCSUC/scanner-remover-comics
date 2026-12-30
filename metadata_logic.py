@@ -45,7 +45,15 @@ def parse_comic_filename(filename):
         issue_number = match.group(4)
         return series, issue_number, volume
 
-    # Pattern 3: Fallback for files with no volume tag
+    # Pattern 3: Handle series with parenthetical info (e.g., Blade 01 (2023 Series).cbz)
+    # Exclude "(of N)" because that's handled by Pattern 4.
+    match = re.match(r'^(.*?)\s+(\d+(\.\w+)?)\s+\((?!\s*of\s+\d+)(.*?)\)\s*\.cbz$', filename, re.IGNORECASE)
+    if match:
+        series = f"{match.group(1).strip()} ({match.group(4).strip()})".strip()
+        issue_number = match.group(2)
+        return series, issue_number, "1" # Assume Volume 1
+
+    # Pattern 4: Fallback for files with no volume tag
     match = re.match(r'^(.*?)\s+(\d+(\.\w+)?)(?:\s+\(of\s+\d+\))?(?:\s+\(\d{4}\))?\s*\.cbz$', filename, re.IGNORECASE)
     if match:
         series = match.group(1).strip()
