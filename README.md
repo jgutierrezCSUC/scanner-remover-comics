@@ -1,95 +1,92 @@
-
 # Comic Processing Tool
 
-A graphical utility designed to batch process, convert, and manage metadata for comic book archives in CBZ (Comic Book Zip) and CBR (Comic Book RAR) formats on Windows. 
-
-The application uses multithreading to ensure the user interface remains responsive and updates real-time logs during heavy file operations.
+A Windows utility for batch processing comic archives (CBZ/CBR) — remove pages, convert formats, update metadata, and rename files.
 
 ---
 
-## Technical Specifications & Features
+## Features
 
-### 1. Page Remover Tab
-*   **Targeted Scanning**: Scans comic archives for specific images (such as scan group credits or logo pages) based on user-selected criteria:
-    *   *First Page*
-    *   *Last Page*
-    *   *Last 2 Pages*
-    *   *All Pages*
-*   **Image Similarity Matching**: Uses the Structural Similarity Index (SSIM) algorithm via `scikit-image` to compare pages within the archive to reference images. This handles different resolutions and slight compressions.
-*   **Automatic XML Updates**: When pages are successfully removed, the script automatically parses the internal `ComicInfo.xml` file and decrements the `<PageCount>` tag to match the new count.
-*   **Auto-Conversion**: Includes an optional checkbox to automatically convert `.cbr` files to `.cbz` before processing for page removal.
-*   **File Formats**: Supports scanning and re-packing `.jpg`, `.jpeg`, `.png`, and `.gif` image types inside the archives.
+### Page Remover
+| Feature | Description |
+|---------|-------------|
+| **Smart Page Deletion** | Remove first page, last page, last 2 pages, or all. Uses image similarity matching (SSIM) so minor compression differences won’t falsely flag pages. |
+| **Auto-Convert CBR → CBZ** | Optional automatic conversion before processing. |
+| **Auto-update ComicInfo** | Corrects `<PageCount>` whenever pages are removed. |
+| **File Format Support** | Works with JPG, PNG, and GIF inside archives. |
 
-### 2. CBR to CBZ Converter Tab
-*   **Batch Conversion**: Automatically scans a directory to find `.cbr` (RAR-based) files and converts them into `.cbz` (ZIP-based) files.
-*   **File Cleanup**: Safely deletes the original `.cbr` file only after confirming the `.cbz` copy has been successfully written.
+### Bulk Rename
+| Feature | Description |
+|---------|-------------|
+| **Filename → Metadata** | Pull series, volume, issue, and title from filenames and write them to ComicInfo.xml. |
+| **Standard Patterns** | Handles decimal issues (e.g., 023.1), annuals/special tags (e.g., SP2015 → Annual 2015), and alphabetic suffixes (e.g., 054.LR). |
+| **Windows Suffix Stripping** | Removes common Windows suffixes like `- Copy` or `- Copy (5)`. |
+| **Preview First** | See exactly what will be renamed before applying changes. |
+| **Tag and Apply** | Select which files to rename and apply all changes in one go. |
 
-### 3. Metadata Editor Tab
-*   **In-Memory XML Modification**: Opens, reads, and rebuilds the `ComicInfo.xml` directly in system memory. This avoids writing temporary extraction folders to the disk, reducing disk read/write cycles.
-*   **Selective Metadata Updates**: Automatically parses the filename to update *only* the `<Series>`, `<Volume>`, `<Number>`, and `<Title>` tags. It leaves all other pre-existing XML metadata (such as `<Writer>`, `<Penciller>`, `<Summary>`) untouched.
-*   **Namespace Stripping**: Automatically cleans up and strips XML namespaces (e.g., `xmlns:xsd`, `xmlns:xsi`) from incoming XML files to prevent parser errors.
-*   **Advanced Filename Parsing**:
-    *   **Event Suffixes**: Parses issue numbers with alphabetic suffixes (e.g., `054.LR` or `078.BEY`). It saves the full suffix in the `<Title>` tag (e.g., `... #054.LR`) but standardizes the `<Number>` tag to a numeric decimal (e.g., `54.1`) for comic reader sorting.
-    *   **Decimal Issues**: Recognizes decimal issues (e.g., `023.1`) and updates both `<Number>` and `<Title>` tags correctly.
-    *   **Annuals/Special Issues**: Parses annual naming conventions (e.g., `SP2015`) to write `Annual 2015` directly to the `<Number>` and `<Title>` tags.
-*   **Metadata Removal**: Includes an alternate mode to strip and remove `ComicInfo.xml` files from all `.cbz` archives in a selected folder.
+### Metadata Editor
+| Feature | Description |
+|---------|-------------|
+| **Respects Existing Data** | Tags already in ComicInfo.xml are kept; filename metadata only fills in what’s missing. |
+| **Error Resilient** | Skips malformed XML files instead of crashing. |
+| **Remove Mode** | Optionally strip ComicInfo.xml from all selected archives. |
+
+### General Improvements
+| Feature | Description |
+|---------|-------------|
+| **Safety First** | Keeps a `.bak` backup before modifying any archive. On failure, the backup is restored. A new archive replaces the old one only after it’s verified valid. |
+| **Crash Recovery** | Cleans up temporary files even if the program crashes or shuts down. |
+| **Logging** | Persistent log file with automatic rotation so you can debug issues later. |
+| **Cancel at Any Time** | Stop batch operations mid-way without corrupting data. |
+| **Per-File Progress** | Real-time updates on how many files are processed, skipped, or failed. |
+| **New Output Folder** | Optionally send processed files to a new directory instead of overwriting originals. |
 
 ---
 
 ## System Requirements
 
-### Python Environment
-To run the source code, you need **Python 3.x** and the following dependencies:
-*   `Pillow` (for image loading and processing)
-*   `numpy` (for structural image array conversions)
-*   `scikit-image` (for the SSIM comparison algorithm)
-*   `rarfile` (for reading RAR/CBR files)
-
-### External Dependencies
-*   **UnRAR.exe**: The `rarfile` library requires the command-line UnRAR executable to read CBR archives.
-    1. Download the command-line utility from [RARLAB](https://www.rarlab.com/rar_add.htm).
-    2. Place `UnRAR.exe` in the same directory as the script, or add it to your Windows System PATH.
+- **Windows**
+- **UnRAR.exe** (required for CBR support)
+  - Download from [RARLAB](https://www.rarlab.com/rar_add.htm)
+  - Place `UnRAR.exe` in the same directory as the script, or add it to your PATH
 
 ---
 
 ## Installation
 
-1. **Clone the repository**:
+1. Clone the repo:
+
    ```bash
-   git clone https://github.com/jgutierrezCSU/scanner-remover-comics
+   git clone https://github.com/jgutierrezCSUC/scanner-remover-comics
    ```
 
-2. **Install dependencies**:
+2. Install Python dependencies:
+
    ```bash
    pip install Pillow numpy scikit-image rarfile
    ```
 
-3. **Verify UnRAR**: Place `UnRAR.exe` into the project directory.
+3. Place `UnRAR.exe` in the project folder.
 
 ---
 
 ## How to Use
 
-1. **Launch the application**:
+1. **Launch the app:**
+
    ```bash
    python main_program.py
    ```
-2. **Page Remover**:
-   * Select the folder containing comics.
-   * Select the folder containing target images (extracted reference logos).
-   * Choose your page options (First, Last, etc.) and hit **START**.
-3. **CBR to CBZ Converter**:
-   * Select the folder, scan for `.cbr` files, and click **START CONVERSION**.
-4. **Metadata Editor**:
-   * Select a folder containing `.cbz` files.
-   * Choose either **Add/Update** or **Remove** mode, and click **START METADATA PROCESSING**.
+
+2. **Page Remover:** Select the comics folder and target images folder, choose what to remove, then hit **START**.
+
+3. **Bulk Rename:** Pick comic files or a folder, preview the changes, then **APPLY**.
+
+4. **Metadata Editor:** Select comics to edit, choose **Add/Update** or **Remove**, then click **START** and wait for the summary popup.
 
 ---
 
-## Standalone Executable (EXE)
+## Downloads
 
-A compiled Windows executable is available for users who prefer a standalone application without setting up Python.
+**Binary:** [Windows EXE release](https://github.com/jgutierrezCSUC/scanner-remover-comics/releases)
 
-### [Download the Windows Executable](https://github.com/jgutierrezCSU/scanner-remover-comics/releases)
-
-*Note: The executable version still requires `UnRAR.exe` to be present in the same directory to process `.cbr` files.*
+*Requires `UnRAR.exe` in the same directory for CBR support.*
