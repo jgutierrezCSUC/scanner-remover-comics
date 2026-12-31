@@ -9,6 +9,8 @@ Kavita naming rules (from wiki):
 - Metadata (ComicInfo.xml) beats filename, but filename is the fallback
 - Kavita doesn't care about # before issue numbers
 - SP<#> marks specials (capital SP only)
+- 
+
 """
 
 import os
@@ -33,9 +35,9 @@ def parse_messy_filename(filename: str) -> ParseResult:
     """
     Parse a messy .cbz filename into series, volume, issue, year.
     """
-    if not filename.lower().endswith('.cbz'):
+    if not filename.lower().endswith(('.cbz', '.cbr')):
         return ParseResult(None, None, None, None, False, 0.0, None,
-                           "Not a .cbz file")
+                           "Not a .cbz or .cbr file")
 
     name = filename[:-4]
     is_special = False
@@ -44,9 +46,9 @@ def parse_messy_filename(filename: str) -> ParseResult:
     # --- 0. Strip Windows copy suffixes: " - Copy", " - Copy (2)", etc. ---
     name = re.sub(r'\s*-\s*Copy(\s*\(\d+\))?$', '', name, flags=re.IGNORECASE)
 
-    # --- 1. Extract year from {YYYY} or (YYYY) ---
+    # --- 1. Extract year from {YYYY}, {YYYY extra}, (YYYY), or (YYYY extra) ---
     year: Optional[str] = None
-    year_pattern = re.compile(r'[\(\{]\s*(19\d{2}|20\d{2})\s*[\)\}]')
+    year_pattern = re.compile(r'[\(\{].*?(19\d{2}|20\d{2}).*?[\)\}]')
     year_match = year_pattern.search(name)
     if year_match:
         year = year_match.group(1)
@@ -139,6 +141,7 @@ def build_kavita_name(
     include_hash: bool = True,
     zero_pad_issue: bool = True,
     include_year: bool = True,
+    ext: str = '.cbz',
 ) -> str:
     """
     Build a Kavita-friendly filename from parsed parts.
@@ -161,7 +164,7 @@ def build_kavita_name(
     if include_year and year:
         parts.append(f"({year})")
 
-    return ' '.join(parts) + '.cbz'
+    return ' '.join(parts) + ext
 
 
 def preview_renames(
@@ -182,15 +185,15 @@ def preview_renames(
     if not os.path.isdir(directory):
         return results
 
-    cbz_files = []
+    comic_files = []
     for dirpath, _, filenames in os.walk(directory):
         for fn in filenames:
-            if fn.lower().endswith('.cbz'):
-                cbz_files.append(os.path.join(dirpath, fn))
+            if fn.lower().endswith(('.cbz', '.cbr')):
+                comic_files.append(os.path.join(dirpath, fn))
 
-    cbz_files.sort()
+    comic_files.sort()
 
-    for old_path in cbz_files:
+    for old_path in comic_files:
         old_name = os.path.basename(old_path)
         parse_result = parse_messy_filename(old_name)
 
@@ -208,6 +211,7 @@ def preview_renames(
             results.append(entry)
             continue
 
+        _, ext = os.path.splitext(old_name)
         new_name = build_kavita_name(
             series=parse_result.series or '',
             volume=parse_result.volume,
@@ -217,6 +221,7 @@ def preview_renames(
             include_hash=include_hash,
             zero_pad_issue=zero_pad_issue,
             include_year=include_year,
+            ext=ext,
         )
 
         if new_name == old_name:

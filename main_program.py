@@ -273,9 +273,10 @@ def start_threaded_task(task_function, *args):
 # PAGE REMOVAL TAB
 # ===================================================================
 
-def page_removal_logic(directory, target_image_paths, selected_options, convert_cbr_option, cancel_var, ssim_threshold, output_dir=None):
+def page_removal_logic(directory, target_image_paths, selected_options, convert_cbr_option, cancel_var, ssim_threshold, output_dir=None, force_renumber=False):
     """The actual processing logic, designed to be run on a worker thread."""
-    modified_files = []
+    image_modified_files = []
+    renumbered_files = []
     already_converted = set()
     try:
         target_image_data = [open(p, 'rb').read() for p in target_image_paths]
@@ -306,6 +307,7 @@ def page_removal_logic(directory, target_image_paths, selected_options, convert_
             return
 
         filename = os.path.basename(file_path)
+        was_just_converted = False
 
         if filename.lower().endswith('.cbr'):
             logging.info(f"Found CBR: '{filename}'. Converting...")
@@ -313,13 +315,15 @@ def page_removal_logic(directory, target_image_paths, selected_options, convert_
             if new_cbz_path:
                 file_path = new_cbz_path
                 already_converted.add(file_path)
+                was_just_converted = True
                 logging.info(f"Converted. Now processing '{os.path.basename(file_path)}'.")
             else:
                 logging.error(f"Failed to convert '{filename}'. Skipping.")
                 continue
 
-        # Skip CBZs that were just converted from CBR in this same walk (3.1)
-        if file_path in already_converted:
+        # Skip CBZs that were just converted from CBR in this same walk (3.1).
+        # But do NOT skip the one we just converted in this iteration — process it.
+        if file_path in already_converted and not was_just_converted:
             logging.info(f"Skipping newly converted CBZ (already processed): {os.path.basename(file_path)}")
             continue
 
@@ -333,13 +337,40 @@ def page_removal_logic(directory, target_image_paths, selected_options, convert_
             else:
                 dest_path = None
             if rebuild_cbz_archive(file_path, pages, count, dest_path=dest_path):
-                modified_files.append(dest_path or file_path)
+                image_modified_files.append(dest_path or file_path)
+        elif force_renumber:
+            # Force sequential renumbering even when no images matched.
+            # Check if pages are already sequential before doing any work.
+            with zipfile.ZipFile(file_path, 'r') as archive:
+                image_files = sorted([
+                    f for f in archive.namelist()
+                    if f.lower().endswith(('.jpg', '.jpeg', '.png', '.gif'))
+                ])
+            if not _is_sequentially_numbered(image_files):
+                logging.info(f"{os.path.basename(file_path)} pages not sequential; renumbering.")
+                if output_dir:
+                    rel_path = os.path.relpath(file_path, directory)
+                    dest_path = os.path.join(output_dir, rel_path)
+                    os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+                else:
+                    dest_path = None
+                if rebuild_cbz_archive(file_path, [], count, dest_path=dest_path):
+                    renumbered_files.append(dest_path or file_path)
+            else:
+                logging.info(f"{os.path.basename(file_path)} pages already sequential. No changes.")
         else:
             logging.info(f"No matches in {os.path.basename(file_path)}. No changes.")
 
     logging.info("\n--- Page Removal Complete ---")
-    logging.info(f"Successfully modified {len(modified_files)} files.")
-    log_queue.put(("showinfo", "Success", f"Processing completed.\nModified {len(modified_files)} files."))
+    logging.info(f"Successfully modified {len(image_modified_files)} files (image removal) + {len(renumbered_files)} files (renumbered).")
+    total_modified = len(image_modified_files) + len(renumbered_files)
+    summary = f"Processing completed.\n\nModified: {total_modified} file(s) total"
+    if image_modified_files:
+        summary += f"\n  - Image removal (pages renumbered if needed): {len(image_modified_files)}"
+    if renumbered_files:
+        summary += f"\n  - Renumbered only (no image match): {len(renumbered_files)}"
+    summary += f"\n\nSkipped: {total - total_modified} file(s)"
+    log_queue.put(("showinfo", "Success", summary))
 
 
 def start_page_removal_task():
@@ -369,7 +400,7 @@ def start_page_removal_task():
 
     cancel_var.set(False)
     logging.info("--- Starting Page Removal Process ---")
-    start_threaded_task(page_removal_logic, directory_path, target_images, selected_options, convert_cbr, cancel_var, ssim_var.get(), output_folder)
+    start_threaded_task(page_removal_logic, directory_path, target_images, selected_options, convert_cbr, cancel_var, ssim_var.get(), output_folder, force_renumber_var.get())
 
 
 # ===================================================================
@@ -757,6 +788,7 @@ first_var, last_var, all_var, last_2_var = ctk.IntVar(), ctk.IntVar(), ctk.IntVa
 convert_cbr_var = ctk.IntVar(value=1)
 ssim_var = ctk.DoubleVar(value=0.7)
 cancel_var = ctk.BooleanVar(value=False)
+force_renumber_var = ctk.IntVar(value=0)
 
 scan_options_frame = ctk.CTkFrame(options_frame, fg_color="transparent")
 scan_options_frame.pack(fill='x')
@@ -784,6 +816,14 @@ ctk.CTkLabel(ssim_frame, text="SSIM match threshold:", font=FONT_BODY).pack(side
 ssim_entry = ctk.CTkEntry(ssim_frame, width=60, font=FONT_BODY, textvariable=ssim_var)
 ssim_entry.pack(side=tk.LEFT)
 ctk.CTkLabel(ssim_frame, text="(higher = stricter match)", font=FONT_BODY, text_color="#666666").pack(side=tk.LEFT, padx=(8, 0))
+
+force_renumber_check = ctk.CTkCheckBox(
+    options_frame,
+    text="Force sequential renumbering (re-names all pages even if no image matched)",
+    variable=force_renumber_var,
+    font=FONT_BODY,
+)
+force_renumber_check.pack(anchor='w', padx=10, pady=(PAD_Y // 2, 0))
 
 first_var.trace_add("write", on_first_last_checked)
 last_var.trace_add("write", on_first_last_checked)
