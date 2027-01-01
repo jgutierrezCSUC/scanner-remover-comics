@@ -725,7 +725,7 @@ def _set_theme(mode: str):
 ctk.CTkButton(_mode_frame, text="Light", width=70, command=lambda: _set_theme("light")).pack(side=tk.LEFT, padx=2)
 ctk.CTkButton(_mode_frame, text="Dark", width=70, command=lambda: _set_theme("dark")).pack(side=tk.LEFT, padx=2)
 ctk.CTkButton(_mode_frame, text="System", width=70, command=lambda: _set_theme("system")).pack(side=tk.LEFT, padx=2)
-ctk.CTkButton(_mode_frame, text="Buy Me a Coffee", width=110, fg_color="#7B1FA2", hover_color="#6a1b9a", command=lambda: __import__('webbrowser').open("https://buymeacoffee.com/jgutierrez")).pack(side=tk.LEFT, padx=2)
+ctk.CTkButton(_mode_frame, text="☕", width=42, fg_color="#BF3CEF", hover_color="#BF3CEF", command=lambda: __import__('webbrowser').open("https://buymeacoffee.com/jgutierrez")).pack(side=tk.LEFT, padx=2)
 
 # --- Create Tab Control ---
 tabview = ctk.CTkTabview(root)
