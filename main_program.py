@@ -477,18 +477,19 @@ def start_metadata_task():
 # BULK RENAME TAB
 # ===================================================================
 
-def rename_logic_worker(
+# Store checkbox vars mapped to their rename entries so APPLY knows what to rename
+_rename_checkbox_vars = []  # list of (BooleanVar, entry_dict)
+_rename_states = {}  # old_path -> 'normal' | 'renamed' | 'failed' | 'skipped'
+
+def rename_preview_worker(
     directory: str,
     include_volume: bool,
     include_hash: bool,
     zero_pad_issue: bool,
     include_year: bool,
-    cancel_var,
 ) -> None:
-    """The actual rename processing logic, designed to run on a worker thread."""
-    logging.info("--- Starting Bulk Rename Process ---")
-
-    # Preview first
+    """Worker thread: generates rename preview entries and populates UI with checkboxes."""
+    logging.info("--- Starting Bulk Rename Preview ---")
     entries = rename_logic.preview_renames(
         directory,
         include_volume=include_volume,
@@ -497,69 +498,133 @@ def rename_logic_worker(
         include_year=include_year,
     )
 
-    # Populate the rename preview scroll frame (thread-safe via root.after)
-    def _fill_listbox():
+    # Populate the rename preview scroll frame with checkboxes (thread-safe via root.after)
+    def _fill_preview():
         for widget in rename_scroll_frame.winfo_children():
             widget.destroy()
+        _rename_checkbox_vars.clear()
+        _rename_states.clear()
+
+        # Detect duplicate target names (conflict detection)
+        target_names = [e['new_name'] for e in entries if e['new_name']]
+        from collections import Counter
+        dup_targets = {name for name, count in Counter(target_names).items() if count > 1}
+
         for entry in entries:
             old_name = entry['old_name']
             new_name = entry['new_name'] or ''
             skip_reason = entry['skip_reason'] or ''
-            if entry['skip_reason']:
-                line = "SKIP  %s -> %s  (%s)" % (old_name, new_name, skip_reason)
-            elif not entry['would_change']:
-                line = "SAME  %s -> %s" % (old_name, new_name)
+            would_change = entry['would_change']
+
+            if skip_reason:
+                label_text = f"SKIP  {old_name} -> {new_name}  ({skip_reason})"
+                fg_color = "#9E9E9E"  # gray for skipped
+            elif not would_change:
+                label_text = f"SAME  {old_name} -> {new_name}"
+                fg_color = "#9E9E9E"  # gray for unchanged
+            elif new_name in dup_targets:
+                label_text = f"CONFLICT  {old_name} -> {new_name}  (duplicate target)"
+                fg_color = "#FF5252"  # red for conflicts
             else:
-                line = "RENAME %s -> %s" % (old_name, new_name)
-            ctk.CTkLabel(rename_scroll_frame, text=line, anchor="w").pack(fill="x", padx=4, pady=1)
+                label_text = f"RENAME {old_name} -> {new_name}"
+                fg_color = "#7B1FA2"  # purple for rename
 
-    root.after(0, _fill_listbox)
+            var = ctk.BooleanVar(value=would_change and new_name not in dup_targets)
+            chk = ctk.CTkCheckBox(
+                rename_scroll_frame,
+                text=label_text,
+                variable=var,
+                font=FONT_LOG,
+                text_color=fg_color,
+            )
+            chk.pack(anchor="w", padx=4, pady=1)
+            _rename_checkbox_vars.append((var, entry))
+            _rename_checkbox_widgets.append((chk, var, entry))
+            _rename_states[entry['old_path']] = 'normal'
 
-    total = len(entries)
+        _update_selection_count()
 
-    # Log preview
-    for entry in entries:
-        pr = entry['parse_result']
-        if entry['skip_reason']:
-            logging.info(f"SKIP  {entry['old_name']}: {entry['skip_reason']}")
-        elif not entry['would_change']:
-            logging.info(f"SAME  {entry['old_name']}")
-        else:
-            logging.info(f"RENAME {entry['old_name']} -> {entry['new_name']}")
+        # Swap buttons: hide PREVIEW, show APPLY
+        preview_btn.pack_forget()
+        apply_btn.pack(pady=(0, PAD_Y), fill='x')
+        logging.info(f"Preview complete. {len(entries)} file(s) listed. Check the ones you want to rename, then click APPLY SELECTED.")
 
-    # Apply renames
+    root.after(0, _fill_preview)
+
+
+def apply_rename_worker(cancel_var) -> None:
+    """Worker thread: applies renames for only the checked preview entries."""
+    logging.info("--- Starting Bulk Rename Apply ---")
+
+    checked_entries = [entry for var, entry in _rename_checkbox_vars if var.get()]
+
+    if not checked_entries:
+        log_queue.put(("showinfo", "Nothing Selected", "No files were selected for renaming."))
+        log_queue.put("__TASK_COMPLETE__")
+        return
+
     def cancel_check():
         return cancel_var.get()
 
-    renamed, skipped, messages = rename_logic.apply_renames(entries, cancel_check=cancel_check)
+    renamed, skipped, messages = rename_logic.apply_renames(checked_entries, cancel_check=cancel_check)
 
     for msg in messages:
         logging.info(msg)
 
     logging.info(f"\n--- Bulk Rename Complete ---")
-    logging.info(f"Renamed: {renamed}, Skipped: {skipped}, Total: {total}")
+    logging.info(f"Renamed: {renamed}, Skipped: {skipped}, Total selected: {len(checked_entries)}")
+
+    # Update visual states after apply
+    for var, entry in _rename_checkbox_vars:
+        if var.get():
+            if entry['old_name'] in [m.split(' ', 1)[1].split(' -> ')[0] if ' -> ' in m else '' for m in messages if m.startswith('RENAMED')]:
+                _rename_states[entry['old_path']] = 'renamed'
+            elif entry['skip_reason']:
+                _rename_states[entry['old_path']] = 'skipped'
+            else:
+                _rename_states[entry['old_path']] = 'failed'
+
     log_queue.put(("showinfo", "Bulk Rename Complete",
-                   f"Renamed {renamed} file(s).\nSkipped {skipped} file(s).\nTotal {total} file(s)."))
+                   f"Renamed {renamed} file(s).\nSkipped {skipped} file(s).\nTotal selected: {len(checked_entries)} file(s).\n\nRefresh the preview to see updated status."))
 
 
-def start_rename_task() -> None:
-    """This function runs on the main thread. It gathers GUI inputs and starts the worker thread."""
+
+def start_rename_preview() -> None:
+    """Gather inputs and start the preview worker thread."""
     directory_path = entry_directory_rename.get()
     if not os.path.isdir(directory_path):
         messagebox.showerror("Error", "Please select a valid comic directory.")
         return
 
     cancel_var.set(False)
-    logging.info("--- Starting Bulk Rename Process ---")
+    # Clear any previous preview
+    for widget in rename_scroll_frame.winfo_children():
+        widget.destroy()
+    _rename_checkbox_vars.clear()
+
+    logging.info("--- Starting Bulk Rename Preview ---")
     start_threaded_task(
-        rename_logic_worker,
+        rename_preview_worker,
         directory_path,
         rename_include_vol_var.get(),
         rename_include_hash_var.get(),
         rename_zero_pad_var.get(),
         rename_include_year_var.get(),
-        cancel_var,
     )
+
+
+def start_rename_apply() -> None:
+    """Start the apply worker thread for checked preview entries."""
+    if not _rename_checkbox_vars:
+        messagebox.showwarning("Warning", "No preview has been generated yet. Click PREVIEW first.")
+        return
+
+    checked_count = sum(1 for var, _ in _rename_checkbox_vars if var.get())
+    if checked_count == 0:
+        messagebox.showwarning("Warning", "No files are selected. Check the files you want to rename.")
+        return
+
+    start_threaded_task(apply_rename_worker, cancel_var)
 
 
 # ===================================================================
@@ -677,6 +742,16 @@ def select_directory_rename_tab():
     if directory:
         entry_directory_rename.delete(0, "end")
         entry_directory_rename.insert(0, directory)
+        # Auto-clear old preview when loading a new library
+        for widget in rename_scroll_frame.winfo_children():
+            widget.destroy()
+        _rename_checkbox_vars.clear()
+        _rename_checkbox_widgets.clear()
+        _rename_states.clear()
+        _rename_selection_count.configure(text="")
+        _filter_var.set("All")
+        preview_btn.pack(pady=(0, PAD_Y), fill='x')
+        apply_btn.pack_forget()
 
 
 # ===================================================================
@@ -899,10 +974,137 @@ ctk.CTkCheckBox(_rename_opts_grid, text="Zero-pad issue to 3 digits (003)", vari
 ctk.CTkCheckBox(_rename_opts_grid, text="Include year ((YYYY))", variable=rename_include_year_var, font=FONT_BODY).grid(row=1, column=1, sticky="w", padx=10, pady=3)
 
 ctk.CTkLabel(rename_tab, text="3. Rename Preview (Old -> New)", font=FONT_HEADER).pack(anchor='w', pady=(PAD_Y, 4))
+
+# Selection count label
+_rename_selection_count = ctk.CTkLabel(rename_tab, text="", font=FONT_BODY, text_color="#666666")
+_rename_selection_count.pack(anchor='w', padx=10, pady=(0, 2))
+
+# Header row: Select All + Refresh buttons next to the preview label
+_header_btn_row = ctk.CTkFrame(rename_tab, fg_color="transparent")
+_header_btn_row.pack(anchor='w', padx=10, pady=(0, 4))
+
+_select_all_state = True
+def toggle_select_all():
+    global _select_all_state
+    _select_all_state = not _select_all_state
+    for var, _ in _rename_checkbox_vars:
+        var.set(_select_all_state)
+    _update_selection_count()
+    select_all_btn.configure(text="Select None" if _select_all_state else "Select All")
+
+select_all_btn = ctk.CTkButton(
+    _header_btn_row,
+    text="Select All",
+    command=toggle_select_all,
+    font=FONT_BODY,
+    width=100,
+    height=28,
+)
+select_all_btn.pack(side=tk.LEFT, padx=(0, 5))
+
+def refresh_rename_preview_from_ui():
+    directory_path = entry_directory_rename.get()
+    if not os.path.isdir(directory_path):
+        messagebox.showerror("Error", "Please select a valid comic directory.")
+        return
+    cancel_var.set(False)
+    for widget in rename_scroll_frame.winfo_children():
+        widget.destroy()
+    _rename_checkbox_vars.clear()
+    _rename_states.clear()
+    logging.info("--- Refreshing Bulk Rename Preview ---")
+    start_threaded_task(
+        rename_preview_worker,
+        directory_path,
+        rename_include_vol_var.get(),
+        rename_include_hash_var.get(),
+        rename_zero_pad_var.get(),
+        rename_include_year_var.get(),
+    )
+
+refresh_btn = ctk.CTkButton(
+    _header_btn_row,
+    text="Refresh",
+    command=refresh_rename_preview_from_ui,
+    font=FONT_BODY,
+    width=90,
+    height=28,
+)
+refresh_btn.pack(side=tk.LEFT)
+
+# Filter dropdown
+_filter_var = ctk.StringVar(value="All")
+_filter_opts = ctk.CTkOptionMenu(
+    _header_btn_row,
+    values=["All", "Will Change", "Skipped / Unchanged"],
+    variable=_filter_var,
+    width=150,
+    height=28,
+    font=FONT_BODY,
+    command=lambda _: _apply_filter(),
+)
+_filter_opts.pack(side=tk.LEFT, padx=(10, 0))
+
+# Store original checkbox visibility for filtering
+_rename_checkbox_widgets = []  # list of (chk_widget, var, entry)
+
+def _update_selection_count():
+    checked = sum(1 for var, _ in _rename_checkbox_vars if var.get())
+    total = len(_rename_checkbox_vars)
+    _rename_selection_count.configure(text=f"{checked} of {total} file(s) selected")
+
+def _apply_filter():
+    mode = _filter_var.get()
+    for chk, var, entry in _rename_checkbox_widgets:
+        skip_reason = entry['skip_reason'] or ''
+        would_change = entry['would_change']
+        new_name = entry['new_name'] or ''
+        from collections import Counter
+        # Simple: if we know it's a conflict, we can't easily know here without dup_targets
+        # Just use skip_reason and would_change
+        if mode == "All":
+            chk.pack(anchor="w", padx=4, pady=1)
+        elif mode == "Will Change":
+            if would_change and not skip_reason:
+                chk.pack(anchor="w", padx=4, pady=1)
+            else:
+                chk.pack_forget()
+        elif mode == "Skipped / Unchanged":
+            if not would_change or skip_reason:
+                chk.pack(anchor="w", padx=4, pady=1)
+            else:
+                chk.pack_forget()
+
 rename_scroll_frame = ctk.CTkScrollableFrame(rename_tab, border_width=1, height=200)
 rename_scroll_frame.pack(fill=tk.BOTH, expand=True, pady=(0, PAD_Y))
 
-ctk.CTkButton(rename_tab, text="START BULK RENAME", command=start_rename_task, font=FONT_BUTTON, height=40, fg_color="#7B1FA2", hover_color="#6a1b9a").pack(pady=(0, PAD_Y), fill='x')
+# Preview / Apply button row
+_rename_button_row = ctk.CTkFrame(rename_tab, fg_color="transparent")
+_rename_button_row.pack(pady=(0, PAD_Y), fill='x')
+
+preview_btn = ctk.CTkButton(
+    _rename_button_row,
+    text="PREVIEW",
+    command=start_rename_preview,
+    font=FONT_BUTTON,
+    height=40,
+    fg_color="#7B1FA2",
+    hover_color="#6a1b9a",
+    width=150,
+)
+preview_btn.pack(side=tk.LEFT, padx=(0, 5), fill='x', expand=True)
+
+apply_btn = ctk.CTkButton(
+    _rename_button_row,
+    text="APPLY SELECTED",
+    command=start_rename_apply,
+    font=FONT_BUTTON,
+    height=40,
+    fg_color="#C62828",
+    hover_color="#b71c1c",
+    width=150,
+)
+apply_btn.pack_forget()  # Hidden until PREVIEW generates entries
 
 # --- List of all action buttons to be managed by the threading logic ---
 button_process = None
@@ -927,8 +1129,12 @@ for _w in metadata_tab.winfo_children():
         button_metadata = _w
 
 for _w in rename_tab.winfo_children():
-    if isinstance(_w, ctk.CTkButton) and _w.cget("text") == "START BULK RENAME":
+    if isinstance(_w, ctk.CTkButton) and _w.cget("text") == "PREVIEW":
         button_rename = _w
+    elif isinstance(_w, ctk.CTkFrame):
+        for _btn in _w.winfo_children():
+            if isinstance(_btn, ctk.CTkButton) and _btn.cget("text") == "PREVIEW":
+                button_rename = _btn
 
 action_buttons = [button_process, button_convert, button_metadata, button_rename]
 
