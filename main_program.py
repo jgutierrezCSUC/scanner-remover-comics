@@ -503,6 +503,7 @@ def rename_preview_worker(
         for widget in rename_scroll_frame.winfo_children():
             widget.destroy()
         _rename_checkbox_vars.clear()
+        _rename_checkbox_widgets.clear()
         _rename_states.clear()
 
         # Detect duplicate target names (conflict detection)
@@ -585,7 +586,10 @@ def apply_rename_worker(cancel_var) -> None:
                 _rename_states[entry['old_path']] = 'failed'
 
     log_queue.put(("showinfo", "Bulk Rename Complete",
-                   f"Renamed {renamed} file(s).\nSkipped {skipped} file(s).\nTotal selected: {len(checked_entries)} file(s).\n\nRefresh the preview to see updated status."))
+                   f"Renamed {renamed} file(s).\nSkipped {skipped} file(s).\nTotal selected: {len(checked_entries)} file(s).\n\nRefreshing preview to show updated folder..."))
+
+    # Auto-refresh preview so it reflects the current folder state
+    refresh_rename_preview_from_ui()
 
 
 
