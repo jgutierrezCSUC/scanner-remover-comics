@@ -698,19 +698,6 @@ root = ctk.CTk()
 root.title("Comic Processing Tool v4.0 (Threaded)")
 root.geometry("950x800")
 
-# --- Appearance mode toggle (top-right) ---
-_mode_frame = ctk.CTkFrame(root, fg_color="transparent")
-_mode_frame.pack(anchor="ne", padx=12, pady=(8, 0))
-
-ctk.CTkLabel(_mode_frame, text="Theme:", font=FONT_BODY).pack(side=tk.LEFT, padx=(0, 6))
-
-def _set_theme(mode: str):
-    ctk.set_appearance_mode(mode)
-
-ctk.CTkButton(_mode_frame, text="Light", width=70, command=lambda: _set_theme("light")).pack(side=tk.LEFT, padx=2)
-ctk.CTkButton(_mode_frame, text="Dark", width=70, command=lambda: _set_theme("dark")).pack(side=tk.LEFT, padx=2)
-ctk.CTkButton(_mode_frame, text="System", width=70, command=lambda: _set_theme("system")).pack(side=tk.LEFT, padx=2)
-
 # --- Setup Main Logger to use the Queue ---
 log_queue = queue.Queue()
 logger = logging.getLogger()
@@ -726,9 +713,22 @@ file_handler = logging.handlers.RotatingFileHandler(
 file_handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
 logger.addHandler(file_handler)
 
+# --- Appearance mode toggle (top-right) ---
+_mode_frame = ctk.CTkFrame(root, fg_color="transparent")
+_mode_frame.pack(anchor="ne", padx=12, pady=(4, 0))
+
+ctk.CTkLabel(_mode_frame, text="Theme:", font=FONT_BODY).pack(side=tk.LEFT, padx=(0, 6))
+
+def _set_theme(mode: str):
+    ctk.set_appearance_mode(mode)
+
+ctk.CTkButton(_mode_frame, text="Light", width=70, command=lambda: _set_theme("light")).pack(side=tk.LEFT, padx=2)
+ctk.CTkButton(_mode_frame, text="Dark", width=70, command=lambda: _set_theme("dark")).pack(side=tk.LEFT, padx=2)
+ctk.CTkButton(_mode_frame, text="System", width=70, command=lambda: _set_theme("system")).pack(side=tk.LEFT, padx=2)
+
 # --- Create Tab Control ---
 tabview = ctk.CTkTabview(root)
-tabview.pack(expand=1, fill="both", padx=16, pady=(16, 8))
+tabview.pack(fill="x", padx=50, pady=(8, 4))
 
 page_remover_tab = tabview.add("Page Remover")
 converter_tab = tabview.add("CBR to CBZ Converter")
@@ -761,23 +761,23 @@ main_right_frame.grid_columnconfigure(0, weight=1)
 main_right_frame.grid_rowconfigure(1, weight=1)
 
 ctk.CTkLabel(main_right_frame, text="Modified Files", font=FONT_HEADER).grid(row=0, column=0, sticky="w", padx=10, pady=(10, 4))
-modified_files_frame = ctk.CTkScrollableFrame(main_right_frame, border_width=1, height=300)
+modified_files_frame = ctk.CTkScrollableFrame(main_right_frame, border_width=1, height=200)
 modified_files_frame.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
 
 ctk.CTkLabel(main_left_frame, text="1. Select Comic Directory:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
 entry_directory = ctk.CTkEntry(main_left_frame, width=600, font=FONT_BODY)
 entry_directory.pack(fill='x', expand=True, pady=(0, PAD_Y))
-ctk.CTkButton(main_left_frame, text="Browse...", command=select_directory_main_tab, width=120).pack(anchor='w', pady=(0, PAD_Y))
+ctk.CTkButton(main_left_frame, text="Browse...", command=select_directory_main_tab, width=100).pack(anchor='w', pady=(0, PAD_Y))
 
 ctk.CTkLabel(main_left_frame, text="2. Select Target Image Folder:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
 entry_image = ctk.CTkEntry(main_left_frame, width=600, font=FONT_BODY)
 entry_image.pack(fill='x', expand=True, pady=(0, PAD_Y))
-ctk.CTkButton(main_left_frame, text="Browse...", command=select_image_folder, width=120).pack(anchor='w', pady=(0, PAD_Y))
+ctk.CTkButton(main_left_frame, text="Browse...", command=select_image_folder, width=100).pack(anchor='w', pady=(0, PAD_Y))
 
 ctk.CTkLabel(main_left_frame, text="3. Select Output Folder (optional):", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
 entry_output = ctk.CTkEntry(main_left_frame, width=600, font=FONT_BODY)
 entry_output.pack(fill='x', expand=True, pady=(0, PAD_Y))
-ctk.CTkButton(main_left_frame, text="Browse...", command=select_output_folder, width=120).pack(anchor='w', pady=(0, PAD_Y))
+ctk.CTkButton(main_left_frame, text="Browse...", command=select_output_folder, width=100).pack(anchor='w', pady=(0, PAD_Y))
 
 options_frame = ctk.CTkFrame(main_left_frame, fg_color="transparent")
 options_frame.pack(fill="x", pady=PAD_Y)
@@ -786,7 +786,7 @@ ctk.CTkLabel(options_frame, text="Processing Options", font=FONT_HEADER).pack(an
 
 first_var, last_var, all_var, last_2_var = ctk.IntVar(), ctk.IntVar(), ctk.IntVar(), ctk.IntVar()
 convert_cbr_var = ctk.IntVar(value=1)
-ssim_var = ctk.DoubleVar(value=0.7)
+ssim_var = ctk.DoubleVar(value=0.9)
 cancel_var = ctk.BooleanVar(value=False)
 force_renumber_var = ctk.IntVar(value=0)
 
@@ -808,14 +808,7 @@ ctk.CTkCheckBox(
     text="Automatically convert CBR files to CBZ before processing",
     variable=convert_cbr_var,
     font=FONT_BODY,
-).pack(side=tk.LEFT)
-
-ssim_frame = ctk.CTkFrame(options_frame, fg_color="transparent")
-ssim_frame.pack(fill='x', pady=(PAD_Y // 2, 0))
-ctk.CTkLabel(ssim_frame, text="SSIM match threshold:", font=FONT_BODY).pack(side=tk.LEFT, padx=(0, 8))
-ssim_entry = ctk.CTkEntry(ssim_frame, width=60, font=FONT_BODY, textvariable=ssim_var)
-ssim_entry.pack(side=tk.LEFT)
-ctk.CTkLabel(ssim_frame, text="(higher = stricter match)", font=FONT_BODY, text_color="#666666").pack(side=tk.LEFT, padx=(8, 0))
+).pack(side=tk.LEFT, padx=(10, 0))
 
 force_renumber_check = ctk.CTkCheckBox(
     options_frame,
@@ -830,8 +823,10 @@ last_var.trace_add("write", on_first_last_checked)
 last_2_var.trace_add("write", on_last_2_checked)
 all_var.trace_add("write", validate_checkboxes)
 
-ctk.CTkButton(main_left_frame, text="START PAGE REMOVAL", command=start_page_removal_task, font=FONT_BUTTON, height=40).pack(pady=(PAD_Y, 0), fill='x')
-ctk.CTkButton(main_left_frame, text="CANCEL", command=lambda: cancel_var.set(True), font=FONT_BUTTON, height=36, fg_color="#C62828", hover_color="#b71c1c").pack(pady=(PAD_Y, 0), fill='x')
+button_row = ctk.CTkFrame(main_left_frame, fg_color="transparent")
+button_row.pack(pady=(PAD_Y, 0))
+ctk.CTkButton(button_row, text="START PAGE REMOVAL", command=start_page_removal_task, font=FONT_BUTTON, height=32, width=200).pack(side=tk.LEFT, padx=(0, 10))
+ctk.CTkButton(button_row, text="CANCEL", command=lambda: cancel_var.set(True), font=FONT_BUTTON, height=30, width=150, fg_color="#C62828", hover_color="#b71c1c").pack(side=tk.LEFT)
 
 progress_var = ctk.DoubleVar()
 progress_bar = ctk.CTkProgressBar(main_left_frame, variable=progress_var, width=600)
@@ -844,10 +839,10 @@ converter_tab.grid_columnconfigure(0, weight=1)
 ctk.CTkLabel(converter_tab, text="Select Directory Containing .CBR Files:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
 entry_directory_converter = ctk.CTkEntry(converter_tab, width=600, font=FONT_BODY)
 entry_directory_converter.pack(fill='x', expand=True, pady=(0, PAD_Y))
-ctk.CTkButton(converter_tab, text="Browse and Scan for CBR files...", command=select_directory_converter_tab, width=200).pack(anchor='w', pady=(0, PAD_Y))
+ctk.CTkButton(converter_tab, text="Browse and Scan for CBR files...", command=select_directory_converter_tab, width=160).pack(anchor='w', pady=(0, PAD_Y))
 
 ctk.CTkLabel(converter_tab, text="Found CBR Files (Ready to Convert)", font=FONT_HEADER).pack(anchor='w', pady=(PAD_Y, 4))
-cbr_scroll_frame = ctk.CTkScrollableFrame(converter_tab, border_width=1, height=220)
+cbr_scroll_frame = ctk.CTkScrollableFrame(converter_tab, border_width=1, height=150)
 cbr_scroll_frame.pack(fill=tk.BOTH, expand=True, pady=(0, PAD_Y))
 
 ctk.CTkButton(converter_tab, text="START CONVERSION", command=start_conversion_task, font=FONT_BUTTON, height=40, fg_color="#1565C0", hover_color="#0d47a1").pack(pady=(0, PAD_Y), fill='x')
@@ -858,7 +853,7 @@ metadata_tab.grid_columnconfigure(0, weight=1)
 ctk.CTkLabel(metadata_tab, text="1. Select Directory Containing .CBZ Files:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
 entry_directory_metadata = ctk.CTkEntry(metadata_tab, width=600, font=FONT_BODY)
 entry_directory_metadata.pack(fill='x', expand=True, pady=(0, PAD_Y))
-ctk.CTkButton(metadata_tab, text="Browse and Scan for CBZ files...", command=select_directory_metadata_tab, width=200).pack(anchor='w', pady=(0, PAD_Y))
+ctk.CTkButton(metadata_tab, text="Browse and Scan for CBZ files...", command=select_directory_metadata_tab, width=160).pack(anchor='w', pady=(0, PAD_Y))
 
 meta_options_frame = ctk.CTkFrame(metadata_tab, fg_color="transparent")
 meta_options_frame.pack(fill="x", pady=PAD_Y)
@@ -869,7 +864,7 @@ ctk.CTkRadioButton(meta_options_frame, text="Add / Update Series, Volume, & Numb
 ctk.CTkRadioButton(meta_options_frame, text="Remove ComicInfo.xml from all files", variable=metadata_mode_var, value="remove", font=FONT_BODY).pack(anchor='w', pady=4)
 
 ctk.CTkLabel(metadata_tab, text="3. Found CBZ Files (Ready to Process)", font=FONT_HEADER).pack(anchor='w', pady=(PAD_Y, 4))
-cbz_scroll_frame = ctk.CTkScrollableFrame(metadata_tab, border_width=1, height=220)
+cbz_scroll_frame = ctk.CTkScrollableFrame(metadata_tab, border_width=1, height=150)
 cbz_scroll_frame.pack(fill=tk.BOTH, expand=True, pady=(0, PAD_Y))
 
 ctk.CTkButton(metadata_tab, text="START METADATA PROCESSING", command=start_metadata_task, font=FONT_BUTTON, height=40, fg_color="#C62828", hover_color="#b71c1c").pack(pady=(0, PAD_Y), fill='x')
@@ -880,7 +875,7 @@ rename_tab.grid_columnconfigure(0, weight=1)
 ctk.CTkLabel(rename_tab, text="1. Select Directory Containing .CBZ Files:", font=FONT_HEADER).pack(anchor='w', pady=(0, 4))
 entry_directory_rename = ctk.CTkEntry(rename_tab, width=600, font=FONT_BODY)
 entry_directory_rename.pack(fill='x', expand=True, pady=(0, PAD_Y))
-ctk.CTkButton(rename_tab, text="Browse...", command=select_directory_rename_tab, width=120).pack(anchor='w', pady=(0, PAD_Y))
+ctk.CTkButton(rename_tab, text="Browse...", command=select_directory_rename_tab, width=100).pack(anchor='w', pady=(0, PAD_Y))
 
 rename_options_frame = ctk.CTkFrame(rename_tab, fg_color="transparent")
 rename_options_frame.pack(fill="x", pady=PAD_Y)
@@ -891,13 +886,19 @@ rename_include_hash_var = ctk.BooleanVar(value=True)
 rename_zero_pad_var = ctk.BooleanVar(value=True)
 rename_include_year_var = ctk.BooleanVar(value=True)
 
-ctk.CTkCheckBox(rename_options_frame, text="Include volume (v<#>)", variable=rename_include_vol_var, font=FONT_BODY).pack(anchor='w', pady=4)
-ctk.CTkCheckBox(rename_options_frame, text="Include # before issue (#1006)", variable=rename_include_hash_var, font=FONT_BODY).pack(anchor='w', pady=4)
-ctk.CTkCheckBox(rename_options_frame, text="Zero-pad issue to 3 digits (003)", variable=rename_zero_pad_var, font=FONT_BODY).pack(anchor='w', pady=4)
-ctk.CTkCheckBox(rename_options_frame, text="Include year ((YYYY))", variable=rename_include_year_var, font=FONT_BODY).pack(anchor='w', pady=4)
+# 2-column grid of checkboxes (saves vertical space)
+_rename_opts_grid = ctk.CTkFrame(rename_options_frame, fg_color="transparent")
+_rename_opts_grid.pack(fill="x")
+_rename_opts_grid.grid_columnconfigure(0, weight=1)
+_rename_opts_grid.grid_columnconfigure(1, weight=1)
+
+ctk.CTkCheckBox(_rename_opts_grid, text="Include volume (v<#>)", variable=rename_include_vol_var, font=FONT_BODY).grid(row=0, column=0, sticky="w", padx=10, pady=3)
+ctk.CTkCheckBox(_rename_opts_grid, text="Include # before issue (#1006)", variable=rename_include_hash_var, font=FONT_BODY).grid(row=0, column=1, sticky="w", padx=10, pady=3)
+ctk.CTkCheckBox(_rename_opts_grid, text="Zero-pad issue to 3 digits (003)", variable=rename_zero_pad_var, font=FONT_BODY).grid(row=1, column=0, sticky="w", padx=10, pady=3)
+ctk.CTkCheckBox(_rename_opts_grid, text="Include year ((YYYY))", variable=rename_include_year_var, font=FONT_BODY).grid(row=1, column=1, sticky="w", padx=10, pady=3)
 
 ctk.CTkLabel(rename_tab, text="3. Rename Preview (Old -> New)", font=FONT_HEADER).pack(anchor='w', pady=(PAD_Y, 4))
-rename_scroll_frame = ctk.CTkScrollableFrame(rename_tab, border_width=1, height=320)
+rename_scroll_frame = ctk.CTkScrollableFrame(rename_tab, border_width=1, height=200)
 rename_scroll_frame.pack(fill=tk.BOTH, expand=True, pady=(0, PAD_Y))
 
 ctk.CTkButton(rename_tab, text="START BULK RENAME", command=start_rename_task, font=FONT_BUTTON, height=40, fg_color="#7B1FA2", hover_color="#6a1b9a").pack(pady=(0, PAD_Y), fill='x')
@@ -911,6 +912,10 @@ button_rename = None
 for _w in main_left_frame.winfo_children():
     if isinstance(_w, ctk.CTkButton) and _w.cget("text") == "START PAGE REMOVAL":
         button_process = _w
+    elif isinstance(_w, ctk.CTkFrame):
+        for _btn in _w.winfo_children():
+            if isinstance(_btn, ctk.CTkButton) and _btn.cget("text") == "START PAGE REMOVAL":
+                button_process = _btn
 
 for _w in converter_tab.winfo_children():
     if isinstance(_w, ctk.CTkButton) and _w.cget("text") == "START CONVERSION":

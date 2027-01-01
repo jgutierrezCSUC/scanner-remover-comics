@@ -9,7 +9,7 @@ A Windows utility for batch processing comic archives (CBZ/CBR) — remove pages
 ### Page Remover
 | Feature | Description |
 |---------|-------------|
-| **Smart Page Deletion** | Remove first page, last page, last 2 pages, or all. Uses image similarity matching (SSIM) so minor compression differences won’t falsely flag pages. |
+| **Smart Page Deletion** | Remove first page, last page, last 2 pages, or all. Uses image similarity matching (SSIM) so minor compression differences won’t falsely flag pages. Default SSIM threshold is 0.9. |
 | **Force Sequential Renumbering** | Optionally re-number pages on every file even when no target image is found, so all files in a folder end up with consistent sequential numbering. |
 | **Detailed Completion Summary** | Dialog breaks down changes by “Image removal (pages renumbered if needed)” vs “Renumbered only (no image match)” so you know exactly what changed. |
 | **Auto-Convert CBR → CBZ** | Optional automatic conversion before processing. |
